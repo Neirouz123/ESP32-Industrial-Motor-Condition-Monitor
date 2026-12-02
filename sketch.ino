@@ -1,23 +1,41 @@
- #include "DHTesp.h"
+#include "DHTesp.h"
 #include <WiFi.h>
 #include <PubSubClient.h>
+#include <Adafruit_MPU6050.h>
+#include <Adafruit_Sensor.h>
+#include <Wire.h>
+#include <math.h>
 
 const int DHT_PIN = 15;
-const int vibrationPin = 34;
-
 const char* mqttServer = "broker.hivemq.com";
 const int mqttPort = 1883;
+const float HIGH_TEMPERATURE_C = 40.0;
+const float HIGH_ACCELERATION_MPS2 = 12.0;
 
 DHTesp dhtSensor;
+Adafruit_MPU6050 mpu;
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 
 String mqttTopic;
 String clientId;
+uint32_t sequenceNumber = 0;
 
 void setup() {
   Serial.begin(115200);
   dhtSensor.setup(DHT_PIN, DHTesp::DHT22);
+
+  Wire.begin(21, 22);
+  if (!mpu.begin()) {
+    Serial.println("MPU6050 not found. Check SDA=21 and SCL=22.");
+    while (true) {
+      delay(1000);
+    }
+  }
+
+  mpu.setAccelerometerRange(MPU6050_RANGE_2_G);
+  mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
+  Serial.println("MPU6050 ready!");
 
   WiFi.begin("Wokwi-GUEST", "", 6);
   Serial.print("Connecting to WiFi");
@@ -30,10 +48,9 @@ void setup() {
   Serial.println("\nWiFi connected!");
   Serial.println(WiFi.localIP());
 
-  // Give this demo a topic name and MQTT client ID.
   randomSeed(micros());
   String suffix = String(random(0xFFFF), HEX);
-  mqttTopic = "stage/esp32-demo/" + suffix;
+  mqttTopic = "neirouz/esp32-motor-condition-monitor/" + suffix;
   clientId = "wokwi-" + suffix;
 
   Serial.print("MQTT topic: ");
@@ -59,26 +76,51 @@ void loop() {
   mqtt.loop();
 
   TempAndHumidity data = dhtSensor.getTempAndHumidity();
-  int vibration = analogRead(vibrationPin);
-String alert = "NORMAL";
+  if (!isfinite(data.temperature) || !isfinite(data.humidity)) {
+    Serial.println("DHT22 read failed; skipping this message.");
+    delay(2000);
+    return;
+  }
 
-if (data.temperature >= 40.0 && vibration >= 3000) {
-  alert = "HIGH_TEMPERATURE_AND_VIBRATION";
-} else if (data.temperature >= 40.0) {
-  alert = "HIGH_TEMPERATURE";
-} else if (vibration >= 3000) {
-  alert = "HIGH_VIBRATION";
-}
+  sensors_event_t accel, gyro, mpuTemperature;
+  mpu.getEvent(&accel, &gyro, &mpuTemperature);
 
-String payload = "{\"temperature\":";
-payload += String(data.temperature, 1);
-payload += ",\"humidity\":";
-payload += String(data.humidity, 0);
-payload += ",\"vibration\":";
-payload += String(vibration);
-payload += ",\"alert\":\"";
-payload += alert;
-payload += "\"}";
+  const float ax = accel.acceleration.x;
+  const float ay = accel.acceleration.y;
+  const float az = accel.acceleration.z;
+  const float accelMagnitude = sqrtf(ax * ax + ay * ay + az * az);
+
+  String alert = "NORMAL";
+  const bool highTemperature = data.temperature >= HIGH_TEMPERATURE_C;
+  const bool highAcceleration = accelMagnitude >= HIGH_ACCELERATION_MPS2;
+
+  if (highTemperature && highAcceleration) {
+    alert = "HIGH_TEMP_AND_ACCELERATION";
+  } else if (highTemperature) {
+    alert = "HIGH_TEMPERATURE";
+  } else if (highAcceleration) {
+    alert = "HIGH_ACCELERATION";
+  }
+
+  String payload = "{\"sequence\":";
+  payload += String(++sequenceNumber);
+  payload += ",\"uptimeMs\":";
+  payload += String(millis());
+  payload += ",\"temperature\":";
+  payload += String(data.temperature, 1);
+  payload += ",\"humidity\":";
+  payload += String(data.humidity, 0);
+  payload += ",\"accelX\":";
+  payload += String(ax, 2);
+  payload += ",\"accelY\":";
+  payload += String(ay, 2);
+  payload += ",\"accelZ\":";
+  payload += String(az, 2);
+  payload += ",\"accelMagnitude\":";
+  payload += String(accelMagnitude, 2);
+  payload += ",\"alert\":\"";
+  payload += alert;
+  payload += "\"}";
 
   if (mqtt.publish(mqttTopic.c_str(), payload.c_str())) {
     Serial.print("Published: ");
