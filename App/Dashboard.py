@@ -1,21 +1,29 @@
 import json
 import uuid
 from datetime import datetime
+
 import pandas as pd
 import paho.mqtt.client as mqtt
 import streamlit as st
 
 BROKER = "broker.hivemq.com"
 PORT = 1883
-TOPIC = "stage/esp32-demo/#"  # Matches your changing topic suffix
+TOPIC = "neirouz/esp32-motor-condition-monitor/#"
 
-st.set_page_config(page_title="Industrial IoT Monitor", layout="wide")
-st.title("Industrial IoT Monitor")
-st.caption(f"Listening to `{TOPIC}`")
+st.set_page_config(page_title="Industrial Motor Monitor", layout="wide")
+st.title("Industrial Motor Condition Monitor")
+st.caption(f"Listening to MQTT topic pattern: {TOPIC}")
+
 
 @st.cache_resource
 def start_mqtt():
-    state = {"connected": False, "latest": None, "error": None, "history": [],  "last_received": None}
+    state = {
+        "connected": False,
+        "latest": None,
+        "error": None,
+        "history": [],
+        "last_received": None,
+    }
 
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
@@ -29,26 +37,38 @@ def start_mqtt():
             userdata["error"] = None
             client.subscribe(TOPIC)
         else:
+            userdata["connected"] = False
             userdata["error"] = str(reason_code)
 
     def on_message(client, userdata, message):
         try:
             reading = json.loads(message.payload.decode("utf-8"))
-            reading["topic"] = message.topic
+            required_fields = (
+                "temperature",
+                "humidity",
+                "accelX",
+                "accelY",
+                "accelZ",
+                "accelMagnitude",
+                "alert",
+            )
+            missing = [field for field in required_fields if field not in reading]
+            if missing:
+                userdata["error"] = "Message is missing fields: " + ", ".join(missing)
+                return
+
             reading["topic"] = message.topic
             userdata["latest"] = reading
             userdata["last_received"] = datetime.now()
-
+            userdata["error"] = None
 
             userdata["history"].append({
                 "time": datetime.now().strftime("%H:%M:%S"),
                 "temperature": float(reading["temperature"]),
-                "vibration": int(reading["vibration"]),
-                })
-
-# Keep only the latest 60 readings
+                "accelMagnitude": float(reading["accelMagnitude"]),
+            })
             userdata["history"] = userdata["history"][-60:]
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
             userdata["error"] = f"Could not read message: {error}"
 
     client.on_connect = on_connect
@@ -62,7 +82,9 @@ def start_mqtt():
 
     return state
 
+
 state = start_mqtt()
+
 
 @st.fragment(run_every=1)
 def show_live_reading():
@@ -70,47 +92,50 @@ def show_live_reading():
         st.error(f"Connection or message error: {state['error']}")
     elif state["connected"]:
         st.success("Connected to MQTT")
+    else:
+        st.warning("Connecting to MQTT...")
 
     reading = state["latest"]
     if reading is None:
         st.info("Waiting for readings. Keep the Wokwi simulation running.")
         return
 
-
-    age_seconds = (
-        datetime.now() - state["last_received"]
-    ).total_seconds()
-
+    age_seconds = (datetime.now() - state["last_received"]).total_seconds()
     if age_seconds > 6:
         st.error(f"No new readings for {age_seconds:.0f} seconds — device may be offline.")
     else:
         st.success(f"Live — last reading {age_seconds:.0f} seconds ago.")
 
-
     col1, col2, col3 = st.columns(3)
-    col1.metric("Temperature", f"{reading.get('temperature', '—')} °C")
-    col2.metric("Humidity", f"{reading.get('humidity', '—')}%")
-    col3.metric("Vibration signal", reading.get("vibration", "—"))
+    col1.metric("Temperature", f"{reading['temperature']} °C")
+    col2.metric("Humidity", f"{reading['humidity']}%")
+    col3.metric("Acceleration magnitude", f"{reading['accelMagnitude']} m/s²")
 
-    alert = reading.get("alert", "UNKNOWN")
+    st.caption(
+        f"Acceleration axes (m/s²): "
+        f"X={reading['accelX']}, Y={reading['accelY']}, Z={reading['accelZ']}"
+    )
+
+    alert = reading["alert"]
     if alert == "NORMAL":
         st.success(f"Status: {alert}")
     else:
         st.error(f"Status: {alert}")
 
-    st.caption(f"Received on topic: `{reading.get('topic', '—')}`")
+    st.caption(f"Sequence: {reading.get('sequence', '—')} · Topic: {reading['topic']}")
 
     history = pd.DataFrame(state["history"])
-
     if not history.empty:
         st.subheader("Recent readings")
-        temp_chart, vibration_chart = st.columns(2)
+        temperature_chart, acceleration_chart = st.columns(2)
 
-        with temp_chart:
+        with temperature_chart:
             st.caption("Temperature")
             st.line_chart(history.set_index("time")[["temperature"]])
 
-        with vibration_chart:
-            st.caption("Vibration signal")
-            st.line_chart(history.set_index("time")[["vibration"]])
+        with acceleration_chart:
+            st.caption("Acceleration magnitude")
+            st.line_chart(history.set_index("time")[["accelMagnitude"]])
+
+
 show_live_reading()
