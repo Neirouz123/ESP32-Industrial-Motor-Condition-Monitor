@@ -1,10 +1,10 @@
-import json
 import uuid
 from datetime import datetime
 
 import pandas as pd
 import paho.mqtt.client as mqtt
 import streamlit as st
+from telemetry import add_history_point, is_stale, parse_telemetry
 
 BROKER = "broker.hivemq.com"
 PORT = 1883
@@ -42,34 +42,15 @@ def start_mqtt():
 
     def on_message(client, userdata, message):
         try:
-            reading = json.loads(message.payload.decode("utf-8"))
-            required_fields = (
-                "temperature",
-                "humidity",
-                "accelStdX",
-                "accelStdY",
-                "accelStdZ",
-                "modelLabel",
-                "abnormalProbability",
-                "alert",
-            )
-            missing = [field for field in required_fields if field not in reading]
-            if missing:
-                userdata["error"] = "Message is missing fields: " + ", ".join(missing)
-                return
-
-            reading["topic"] = message.topic
+            reading = parse_telemetry(message.payload, message.topic)
+            received_at = datetime.now()
             userdata["latest"] = reading
-            userdata["last_received"] = datetime.now()
+            userdata["last_received"] = received_at
             userdata["error"] = None
-
-            userdata["history"].append({
-                "time": datetime.now().strftime("%H:%M:%S"),
-                "temperature": float(reading["temperature"]),
-                "abnormalProbability": float(reading["abnormalProbability"]),
-            })
-            userdata["history"] = userdata["history"][-60:]
-        except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
+            userdata["history"] = add_history_point(
+                userdata["history"], reading, received_at
+            )
+        except (TypeError, ValueError) as error:
             userdata["error"] = f"Could not read message: {error}"
 
     client.on_connect = on_connect
@@ -102,7 +83,7 @@ def show_live_reading():
         return
 
     age_seconds = (datetime.now() - state["last_received"]).total_seconds()
-    if age_seconds > 6:
+    if is_stale(state["last_received"]):
         st.error(f"No new readings for {age_seconds:.0f} seconds — device may be offline.")
     else:
         st.success(f"Live — last reading {age_seconds:.0f} seconds ago.")
