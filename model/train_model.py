@@ -194,7 +194,7 @@ inline float abnormalProbability(const float features[3]) {{
 #endif  // TINY_ML_MODEL_H
 """
 repository_root = Path(__file__).resolve().parents[1]
-(repository_root / "TinyMlModel.h").write_text(header, encoding="utf-8")
+(repository_root / "TinyMlModel.h").write_text(header, encoding="utf-8", newline="\n")
 
 evaluation = {
     "evaluation_type": "synthetic_holdout_only",
@@ -227,6 +227,8 @@ evaluation = {
     "generated_header": "TinyMlModel.h",
 }
 evaluation_path = repository_root / "model" / "evaluation.json"
-evaluation_path.write_text(json.dumps(evaluation, indent=2) + "\n", encoding="utf-8")
+evaluation_path.write_text(
+    json.dumps(evaluation, indent=2) + "\n", encoding="utf-8", newline="\n"
+)
 evaluation["evaluation_report"] = str(evaluation_path)
 print(json.dumps(evaluation, indent=2))
