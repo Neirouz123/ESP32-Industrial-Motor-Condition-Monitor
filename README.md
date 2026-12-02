@@ -81,6 +81,16 @@ The firmware publishes to `broker.hivemq.com:1883` under `neirouz/esp32-motor-co
 
 The HiveMQ public broker is shared and unauthenticated. Treat all messages as public and do not send credentials or sensitive data.
 
+## Run the automated tests
+
+The standard-library test suite checks MQTT payload validation, probability and sensor-value bounds, history limits, and live/stale device timing without needing Wokwi or a broker.
+
+From the repository root, run:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
 ## Model inputs and output
 
 - Input: standard deviation of X, Y, and Z acceleration across a 64-sample window.
