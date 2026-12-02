@@ -92,3 +92,8 @@ def is_stale(last_received, now=None, timeout_seconds=6):
         return True
     now = now or datetime.now()
     return (now - last_received).total_seconds() > timeout_seconds
+
+
+def is_alerting(alert):
+    """Return whether an alert value represents any non-normal condition."""
+    return alert != "NORMAL"
