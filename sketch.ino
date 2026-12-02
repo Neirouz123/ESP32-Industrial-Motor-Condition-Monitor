@@ -106,6 +106,9 @@ void setup() {
 
   Serial.print("MQTT topic: ");
   Serial.println(mqttTopic);
+  if (!mqtt.setBufferSize(512)) {
+    Serial.println("Could not enlarge MQTT packet buffer.");
+  }
   mqtt.setServer(mqttServer, mqttPort);
 }
 
