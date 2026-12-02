@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime, timedelta
 
-from App.telemetry import add_history_point, is_stale, parse_telemetry
+from App.telemetry import add_history_point, is_alerting, is_stale, parse_telemetry
 
 
 def valid_message(**overrides):
@@ -44,6 +44,22 @@ class ParseTelemetryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be finite"):
             parse_telemetry(valid_message(accelStdX="NaN"), "motor/demo")
 
+    def test_abnormal_model_message_is_preserved_as_an_alert(self):
+        reading = parse_telemetry(
+            valid_message(
+                modelLabel="abnormal_motion",
+                abnormalProbability=0.82,
+                alert="ABNORMAL_MOTION",
+            ),
+            "motor/demo",
+        )
+
+        self.assertTrue(is_alerting(reading["alert"]))
+        self.assertEqual(reading["modelLabel"], "abnormal_motion")
+
+    def test_normal_alert_is_not_flagged(self):
+        self.assertFalse(is_alerting("NORMAL"))
+
 
 class DeviceHealthTests(unittest.TestCase):
     def test_device_is_stale_without_a_reading(self):
@@ -57,8 +73,11 @@ class DeviceHealthTests(unittest.TestCase):
 
     def test_new_reading_restores_live_status_after_stale_period(self):
         now = datetime(2026, 1, 1, 12, 0, 10)
+        last_received = now - timedelta(seconds=7)
 
-        self.assertFalse(is_stale(now, now=now))
+        self.assertTrue(is_stale(last_received, now=now))
+        last_received = now
+        self.assertFalse(is_stale(last_received, now=now))
 
 
 class HistoryTests(unittest.TestCase):
