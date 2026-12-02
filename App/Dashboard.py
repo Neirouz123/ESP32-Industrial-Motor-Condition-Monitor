@@ -46,10 +46,11 @@ def start_mqtt():
             required_fields = (
                 "temperature",
                 "humidity",
-                "accelX",
-                "accelY",
-                "accelZ",
-                "accelMagnitude",
+                "accelStdX",
+                "accelStdY",
+                "accelStdZ",
+                "modelLabel",
+                "abnormalProbability",
                 "alert",
             )
             missing = [field for field in required_fields if field not in reading]
@@ -65,7 +66,7 @@ def start_mqtt():
             userdata["history"].append({
                 "time": datetime.now().strftime("%H:%M:%S"),
                 "temperature": float(reading["temperature"]),
-                "accelMagnitude": float(reading["accelMagnitude"]),
+                "abnormalProbability": float(reading["abnormalProbability"]),
             })
             userdata["history"] = userdata["history"][-60:]
         except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
@@ -106,14 +107,15 @@ def show_live_reading():
     else:
         st.success(f"Live — last reading {age_seconds:.0f} seconds ago.")
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
     col1.metric("Temperature", f"{reading['temperature']} °C")
     col2.metric("Humidity", f"{reading['humidity']}%")
-    col3.metric("Acceleration magnitude", f"{reading['accelMagnitude']} m/s²")
+    col3.metric("TinyML state", reading["modelLabel"])
+    col4.metric("Abnormal probability", f"{float(reading['abnormalProbability']) * 100:.1f}%")
 
     st.caption(
-        f"Acceleration axes (m/s²): "
-        f"X={reading['accelX']}, Y={reading['accelY']}, Z={reading['accelZ']}"
+        "Acceleration standard deviation (m/s²): "
+        f"X={reading['accelStdX']}, Y={reading['accelStdY']}, Z={reading['accelStdZ']}"
     )
 
     alert = reading["alert"]
@@ -127,15 +129,15 @@ def show_live_reading():
     history = pd.DataFrame(state["history"])
     if not history.empty:
         st.subheader("Recent readings")
-        temperature_chart, acceleration_chart = st.columns(2)
+        temperature_chart, probability_chart = st.columns(2)
 
         with temperature_chart:
             st.caption("Temperature")
             st.line_chart(history.set_index("time")[["temperature"]])
 
-        with acceleration_chart:
-            st.caption("Acceleration magnitude")
-            st.line_chart(history.set_index("time")[["accelMagnitude"]])
+        with probability_chart:
+            st.caption("TinyML abnormal probability")
+            st.line_chart(history.set_index("time")[["abnormalProbability"]])
 
 
 show_live_reading()
