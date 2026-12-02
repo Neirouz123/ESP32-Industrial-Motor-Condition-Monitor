@@ -4,7 +4,7 @@ from datetime import datetime
 import pandas as pd
 import paho.mqtt.client as mqtt
 import streamlit as st
-from telemetry import add_history_point, is_stale, parse_telemetry
+from telemetry import add_history_point, is_alerting, is_stale, parse_telemetry
 
 BROKER = "broker.hivemq.com"
 PORT = 1883
@@ -100,10 +100,10 @@ def show_live_reading():
     )
 
     alert = reading["alert"]
-    if alert == "NORMAL":
-        st.success(f"Status: {alert}")
-    else:
+    if is_alerting(alert):
         st.error(f"Status: {alert}")
+    else:
+        st.success(f"Status: {alert}")
 
     st.caption(f"Sequence: {reading.get('sequence', '—')} · Topic: {reading['topic']}")
 
