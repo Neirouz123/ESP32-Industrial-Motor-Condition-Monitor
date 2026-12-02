@@ -1,0 +1,77 @@
+import json
+import unittest
+from datetime import datetime, timedelta
+
+from App.telemetry import add_history_point, is_stale, parse_telemetry
+
+
+def valid_message(**overrides):
+    reading = {
+        "temperature": 28.5,
+        "humidity": 45,
+        "accelStdX": 0.12,
+        "accelStdY": 0.08,
+        "accelStdZ": 0.21,
+        "modelLabel": "normal_motion",
+        "abnormalProbability": 0.13,
+        "alert": "NORMAL",
+    }
+    reading.update(overrides)
+    return json.dumps(reading)
+
+
+class ParseTelemetryTests(unittest.TestCase):
+    def test_parses_valid_utf8_message_and_attaches_topic(self):
+        reading = parse_telemetry(valid_message().encode("utf-8"), "motor/demo")
+
+        self.assertEqual(reading["topic"], "motor/demo")
+        self.assertEqual(reading["temperature"], 28.5)
+        self.assertEqual(reading["modelLabel"], "normal_motion")
+
+    def test_rejects_message_missing_required_fields(self):
+        with self.assertRaisesRegex(ValueError, "missing fields"):
+            parse_telemetry('{"temperature": 25}', "motor/demo")
+
+    def test_rejects_malformed_json(self):
+        with self.assertRaisesRegex(ValueError, "invalid JSON"):
+            parse_telemetry("{bad json", "motor/demo")
+
+    def test_rejects_probability_outside_zero_to_one(self):
+        with self.assertRaisesRegex(ValueError, "abnormalProbability"):
+            parse_telemetry(valid_message(abnormalProbability=1.2), "motor/demo")
+
+    def test_rejects_non_finite_sensor_values(self):
+        with self.assertRaisesRegex(ValueError, "must be finite"):
+            parse_telemetry(valid_message(accelStdX="NaN"), "motor/demo")
+
+
+class DeviceHealthTests(unittest.TestCase):
+    def test_device_is_stale_without_a_reading(self):
+        self.assertTrue(is_stale(None))
+
+    def test_recent_reading_is_live_and_old_reading_is_stale(self):
+        now = datetime(2026, 1, 1, 12, 0, 10)
+
+        self.assertFalse(is_stale(now - timedelta(seconds=5), now=now))
+        self.assertTrue(is_stale(now - timedelta(seconds=7), now=now))
+
+    def test_new_reading_restores_live_status_after_stale_period(self):
+        now = datetime(2026, 1, 1, 12, 0, 10)
+
+        self.assertFalse(is_stale(now, now=now))
+
+
+class HistoryTests(unittest.TestCase):
+    def test_history_keeps_only_the_newest_entries(self):
+        now = datetime(2026, 1, 1, 12, 0, 0)
+        history = [{"time": str(index)} for index in range(3)]
+        reading = parse_telemetry(valid_message(), "motor/demo")
+
+        updated = add_history_point(history, reading, now, limit=3)
+
+        self.assertEqual(len(updated), 3)
+        self.assertEqual(updated[-1]["temperature"], 28.5)
+
+
+if __name__ == "__main__":
+    unittest.main()
