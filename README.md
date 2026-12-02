@@ -17,6 +17,22 @@ flowchart LR
     G --> H[Streamlit dashboard]
 ```
 
+## What TinyML does
+
+TinyML means running a small machine-learning model directly on a low-power device like this ESP32. The ESP32 does the prediction itself; it does not send the sensor samples to a cloud AI service to be classified.
+
+In this demo, the firmware:
+
+1. Collects 64 MPU6050 acceleration readings on each axis.
+2. Calculates how much the X, Y, and Z readings vary during that window.
+3. Feeds those three variation values into a small logistic-regression model stored in `TinyMlModel.h`.
+4. Gets an abnormal-motion probability. At 0.5 or above, it labels the window `abnormal_motion`; below 0.5, it labels it `normal_motion`.
+5. Publishes the label and probability to the dashboard over MQTT.
+
+This makes the example useful for learning how sensor data becomes model features, how a compact model runs on a microcontroller, and how its result can be monitored.
+
+**Demo limitation:** The model is trained on generated, synthetic waveforms, and Wokwi's MPU6050 is simulated. The abnormal label only means the readings resemble the demo's synthetic abnormal pattern. It does not identify or diagnose a real motor fault. Real condition monitoring would require collecting representative motor data and validating the model on separate real-world runs.
+
 ## What it demonstrates
 
 - DHT22 temperature and humidity readings.
