@@ -1,70 +1,74 @@
-# Industrial IoT Monitoring System
+# ESP32 Industrial Motor Condition Monitor
 
-A learning prototype for monitoring simulated industrial equipment. An ESP32 reads temperature and humidity from a DHT22 and uses a potentiometer as an adjustable vibration-signal proxy. It publishes readings over MQTT to a live Streamlit dashboard.
+A Wokwi-based learning prototype that sends simulated equipment telemetry from an ESP32 to a live Python dashboard over MQTT.
 
-> **Status:** Wokwi simulation prototype. The potentiometer does not measure real vibration, and the displayed thresholds are demonstration values, not calibrated safety limits.
+> **Prototype limitation:** Wokwi simulates the sensors. The MPU6050 acceleration magnitude includes gravity and is only a demonstration signal; it is not calibrated vibration severity or a real motor safety measurement.
 
-## System overview
+## Architecture
 
 ```mermaid
 flowchart LR
     A[DHT22 temperature and humidity] --> C[ESP32 in Wokwi]
-    B[Potentiometer vibration proxy] --> C
-    C -->|MQTT over Wi-Fi| D[HiveMQ public test broker]
+    B[MPU6050 three-axis acceleration] --> C
+    C -->|MQTT over virtual Wi-Fi| D[HiveMQ public broker]
     D --> E[Python Streamlit dashboard]
 ```
 
 ## Features
 
-- Publishes temperature, humidity, vibration-proxy, and alert values as JSON over MQTT.
-- Displays the latest measurements and a rolling history chart.
-- Shows a high-temperature or high-vibration alert based on demo thresholds.
-- Marks telemetry stale when no new reading arrives for six seconds.
+- Reads temperature and humidity from a DHT22.
+- Reads three-axis acceleration from an MPU6050 and publishes the axes plus acceleration magnitude.
+- Sends JSON telemetry over MQTT, including a sequence number, ESP32 uptime, and alert state.
+- Displays live readings, recent history, and device-stale status in Streamlit.
+- Flags demonstration thresholds for temperature and acceleration.
 
-## Wokwi wiring
+## Wokwi project
 
-| Component | Pin | ESP32 connection |
+[Open the Wokwi simulation](https://wokwi.com/projects/482131382674999297)
+
+## Wiring
+
+| Sensor | Pin | ESP32 |
 |---|---|---|
 | DHT22 | VCC | 3V3 |
 | DHT22 | GND | GND |
 | DHT22 | SDA / DATA | GPIO 15 |
-| Potentiometer | VCC | 3V3 |
-| Potentiometer | GND | GND |
-| Potentiometer | SIG | GPIO 34 |
+| MPU6050 | VCC | 3V3 |
+| MPU6050 | GND | GND |
+| MPU6050 | SDA | GPIO 21 |
+| MPU6050 | SCL | GPIO 22 |
 
-The ESP32 connects to Wokwi's `Wokwi-GUEST` virtual Wi-Fi network. The Wokwi project/sketch is maintained in the Wokwi editor; add its project URL here after saving it.
+The Wokwi ESP32 joins the virtual Wi-Fi network named Wokwi-GUEST.
 
-## Run the Python dashboard
+## Run the dashboard
 
-Requirements: Python 3 and an internet connection. Keep the Wokwi simulation running so the dashboard receives MQTT messages.
+Requirements: Python 3 and an internet connection. Keep the Wokwi simulation running while using the dashboard.
 
-From PowerShell, run these commands in the project folder:
+From PowerShell at the repository root:
 
 ```powershell
 py -m pip install streamlit pandas "paho-mqtt>=2,<3"
 py -m streamlit run App/Dashboard.py
 ```
 
-The dashboard subscribes to the topic pattern `stage/esp32-demo/#` on `broker.hivemq.com:1883`. The ESP32 publishes under a topic such as `stage/esp32-demo/<generated-suffix>`.
+The firmware and dashboard use the HiveMQ public broker at broker.hivemq.com:1883. The firmware publishes under neirouz/esp32-motor-condition-monitor/<generated-suffix>; the dashboard subscribes to the matching wildcard pattern.
 
-## Demo alert thresholds
+## Demonstration alert thresholds
 
-- Temperature alert: `>= 40 °C`
-- Potentiometer signal alert: `>= 3000` on the ESP32 ADC reading
+- High temperature: 40 °C or above.
+- High acceleration magnitude: 12 m/s² or above.
 
-These values exist to demonstrate the alert flow. They are not based on measured motor limits and should not be used for real equipment monitoring.
+These are arbitrary demo thresholds, not calibrated motor limits. The magnitude combines X, Y, and Z acceleration and includes gravity. Use MPU6050 controls or attributes in Wokwi to vary the simulated acceleration.
 
-## Important limitations
+## Limitations
 
-- The current sensors and device are simulated in Wokwi.
-- The potentiometer is only an adjustable analog input used as a vibration proxy.
-- The HiveMQ public broker is shared and unauthenticated. Treat all messages as public; do not publish credentials, personal information, or other sensitive data. It is suitable for learning, not production use.
-- The dashboard's recent-history data is kept in memory and resets when the app restarts.
+- The board and sensors are simulated; no real motor or sensor hardware is monitored.
+- Acceleration magnitude is not a substitute for windowed RMS vibration analysis.
+- The shared, unauthenticated HiveMQ broker is for learning only. Treat all messages as public; never publish credentials or sensitive data.
+- Dashboard history is held in memory and resets when the app restarts.
 
-## Planned improvements
+## Next improvements
 
-1. Replace the potentiometer proxy with MPU6050 accelerometer readings, then validate the dashboard with the updated message schema.
-2. Add message timestamps and sequence numbers, validate sensor data, and strengthen reconnect handling.
-3. Add Python integration checks for telemetry, alerts, stale-device detection, and recovery.
-4. Document results with a wiring diagram, test evidence, and a short demonstration video.
-
+1. Calculate windowed acceleration RMS and document the sampling method.
+2. Add automated integration checks for telemetry, alert thresholds, stale-device detection, and recovery.
+3. Validate with physical hardware if available, then add test evidence and a short demo video.
