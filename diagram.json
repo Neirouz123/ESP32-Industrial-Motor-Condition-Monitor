@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "author": "Anonymous maker",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 38.4, "left": -235.16, "attrs": {} },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht1",
+      "top": -124.5,
+      "left": -168.6,
+      "attrs": { "temperature": "25.4", "humidity": "59.5" }
+    },
+    { "type": "wokwi-mpu6050", "id": "imu1", "top": 138.22, "left": 11.92, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:15", "dht1:SDA", "red", [ "h52.84", "v-182.4", "h-288.1" ] ],
+    [ "dht1:VCC", "esp:3V3", "limegreen", [ "v48", "h148.61" ] ],
+    [ "dht1:GND", "esp:GND.1", "black", [ "h268.8", "v336", "h-422.4", "v-134.4" ] ],
+    [ "imu1:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "imu1:GND", "esp:GND.1", "black", [ "v182.4", "h-355.12", "v-134.4" ] ],
+    [ "imu1:SDA", "esp:21", "orange", [ "v0" ] ],
+    [ "esp:22", "imu1:SCL", "gold", [ "h0" ] ]
+  ],
+  "dependencies": {}
+}
