@@ -1,8 +1,11 @@
 import json
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from App.telemetry import add_history_point, is_alerting, is_stale, parse_telemetry
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def valid_message(**overrides):
@@ -22,7 +25,8 @@ def valid_message(**overrides):
 
 class ParseTelemetryTests(unittest.TestCase):
     def test_parses_valid_utf8_message_and_attaches_topic(self):
-        reading = parse_telemetry(valid_message().encode("utf-8"), "motor/demo")
+        payload = (FIXTURES / "normal_message.json").read_bytes()
+        reading = parse_telemetry(payload, "motor/demo")
 
         self.assertEqual(reading["topic"], "motor/demo")
         self.assertEqual(reading["temperature"], 28.5)
@@ -34,7 +38,7 @@ class ParseTelemetryTests(unittest.TestCase):
 
     def test_rejects_malformed_json(self):
         with self.assertRaisesRegex(ValueError, "invalid JSON"):
-            parse_telemetry("{bad json", "motor/demo")
+            parse_telemetry((FIXTURES / "malformed_message.json").read_bytes(), "motor/demo")
 
     def test_rejects_probability_outside_zero_to_one(self):
         with self.assertRaisesRegex(ValueError, "abnormalProbability"):
@@ -46,11 +50,7 @@ class ParseTelemetryTests(unittest.TestCase):
 
     def test_abnormal_model_message_is_preserved_as_an_alert(self):
         reading = parse_telemetry(
-            valid_message(
-                modelLabel="abnormal_motion",
-                abnormalProbability=0.82,
-                alert="ABNORMAL_MOTION",
-            ),
+            (FIXTURES / "abnormal_message.json").read_bytes(),
             "motor/demo",
         )
 

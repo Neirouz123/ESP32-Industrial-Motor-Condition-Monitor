@@ -164,6 +164,10 @@ for features, label in test:
         true_negative += 1
 
 accuracy = (true_positive + true_negative) / len(test)
+precision = true_positive / max(1, true_positive + false_positive)
+recall = true_positive / max(1, true_positive + false_negative)
+specificity = true_negative / max(1, true_negative + false_positive)
+f1_score = 2 * precision * recall / max(1e-12, precision + recall)
 header = f"""#ifndef TINY_ML_MODEL_H
 #define TINY_ML_MODEL_H
 
@@ -192,19 +196,37 @@ inline float abnormalProbability(const float features[3]) {{
 repository_root = Path(__file__).resolve().parents[1]
 (repository_root / "TinyMlModel.h").write_text(header, encoding="utf-8")
 
-print(json.dumps({
+evaluation = {
+    "evaluation_type": "synthetic_holdout_only",
+    "warning": "These generated patterns are not real motor-fault data or a measure of field performance.",
     "seed": SEED,
     "window_samples": WINDOW,
     "sample_rate_hz": SAMPLE_RATE_HZ,
     "samples_per_class": SAMPLES_PER_CLASS,
     "train_samples": len(train),
     "test_samples": len(test),
-    "holdout_accuracy": round(accuracy, 4),
-    "confusion_matrix": {
-        "true_positive": true_positive,
-        "false_positive": false_positive,
-        "true_negative": true_negative,
-        "false_negative": false_negative,
+    "metrics": {
+        "accuracy": round(accuracy, 4),
+        "precision_abnormal": round(precision, 4),
+        "recall_abnormal": round(recall, 4),
+        "specificity_normal": round(specificity, 4),
+        "f1_abnormal": round(f1_score, 4),
     },
-    "generated_header": str(repository_root / "TinyMlModel.h"),
-}, indent=2))
+    "confusion_matrix": {
+        "labels": ["normal_motion", "abnormal_motion"],
+        "rows": "actual",
+        "columns": "predicted",
+        "values": [[true_negative, false_positive], [false_negative, true_positive]],
+        "counts": {
+            "true_positive": true_positive,
+            "false_positive": false_positive,
+            "true_negative": true_negative,
+            "false_negative": false_negative,
+        },
+    },
+    "generated_header": "TinyMlModel.h",
+}
+evaluation_path = repository_root / "model" / "evaluation.json"
+evaluation_path.write_text(json.dumps(evaluation, indent=2) + "\n", encoding="utf-8")
+evaluation["evaluation_report"] = str(evaluation_path)
+print(json.dumps(evaluation, indent=2))

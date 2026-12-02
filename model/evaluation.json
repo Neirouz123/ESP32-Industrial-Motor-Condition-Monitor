@@ -1,0 +1,42 @@
+{
+  "evaluation_type": "synthetic_holdout_only",
+  "warning": "These generated patterns are not real motor-fault data or a measure of field performance.",
+  "seed": 20261202,
+  "window_samples": 64,
+  "sample_rate_hz": 50,
+  "samples_per_class": 1200,
+  "train_samples": 1920,
+  "test_samples": 480,
+  "metrics": {
+    "accuracy": 1.0,
+    "precision_abnormal": 1.0,
+    "recall_abnormal": 1.0,
+    "specificity_normal": 1.0,
+    "f1_abnormal": 1.0
+  },
+  "confusion_matrix": {
+    "labels": [
+      "normal_motion",
+      "abnormal_motion"
+    ],
+    "rows": "actual",
+    "columns": "predicted",
+    "values": [
+      [
+        237,
+        0
+      ],
+      [
+        0,
+        243
+      ]
+    ],
+    "counts": {
+      "true_positive": 243,
+      "false_positive": 0,
+      "true_negative": 237,
+      "false_negative": 0
+    }
+  },
+  "generated_header": "TinyMlModel.h"
+}

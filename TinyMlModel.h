@@ -9,7 +9,7 @@ namespace TinyMlModel {
 constexpr float kFeatureMean[3] = {0.273938259f, 0.269833132f, 0.273644191f};
 constexpr float kFeatureScale[3] = {0.455526357f, 0.445350425f, 0.452491771f};
 constexpr float kWeights[3] = {3.26234578f, 3.35709232f, 3.35436643f};
-constexpr float kBias = 0.673272470f;
+constexpr float kBias = 0.67327247f;
 
 inline float abnormalProbability(const float features[3]) {
   float score = kBias;
