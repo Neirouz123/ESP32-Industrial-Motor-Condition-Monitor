@@ -1,74 +1,80 @@
 # ESP32 Industrial Motor Condition Monitor
 
-A Wokwi-based learning prototype that sends simulated equipment telemetry from an ESP32 to a live Python dashboard over MQTT.
+A Wokwi learning prototype for on-device TinyML inference from simulated MPU6050 acceleration. The ESP32 samples 64 acceleration readings, computes three standard-deviation features, runs a tiny logistic-regression model locally, and publishes its prediction to a Python dashboard over MQTT.
 
-> **Prototype limitation:** Wokwi simulates the sensors. The MPU6050 acceleration magnitude includes gravity and is only a demonstration signal; it is not calibrated vibration severity or a real motor safety measurement.
+> **Important:** The model is trained on synthetic waveforms. It demonstrates the TinyML workflow and on-device inference; it does not diagnose real motor faults. Wokwi's MPU6050 does not generate realistic motor vibration.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[DHT22 temperature and humidity] --> C[ESP32 in Wokwi]
-    B[MPU6050 three-axis acceleration] --> C
-    C -->|MQTT over virtual Wi-Fi| D[HiveMQ public broker]
-    D --> E[Python Streamlit dashboard]
+    A[Wokwi MPU6050] --> B[ESP32 samples 64 points]
+    C[Simulation signal injection] --> B
+    B --> D[Axis standard-deviation features]
+    D --> E[On-device logistic-regression model]
+    E --> F[MQTT prediction and confidence]
+    F --> G[HiveMQ public broker]
+    G --> H[Streamlit dashboard]
 ```
 
-## Features
+## What it demonstrates
 
-- Reads temperature and humidity from a DHT22.
-- Reads three-axis acceleration from an MPU6050 and publishes the axes plus acceleration magnitude.
-- Sends JSON telemetry over MQTT, including a sequence number, ESP32 uptime, and alert state.
-- Displays live readings, recent history, and device-stale status in Streamlit.
-- Flags demonstration thresholds for temperature and acceleration.
+- DHT22 temperature and humidity readings.
+- MPU6050 three-axis acceleration sampling at approximately 50 Hz.
+- A compact logistic-regression classifier running on the ESP32.
+- MQTT messages containing the predicted state and abnormal probability.
+- A live dashboard with temperature, TinyML result, probability trend, and stale-device warning.
 
 ## Wokwi project
 
-[Open the Wokwi simulation](https://wokwi.com/projects/482131382674999297)
+[Open the simulation](https://wokwi.com/projects/482131382674999297)
 
-## Wiring
+The diagram connects the DHT22 data line to GPIO 15 and the MPU6050 SDA/SCL lines to GPIO 21/22. The firmware adds a small synthetic acceleration signal for the demo.
 
-| Sensor | Pin | ESP32 |
-|---|---|---|
-| DHT22 | VCC | 3V3 |
-| DHT22 | GND | GND |
-| DHT22 | SDA / DATA | GPIO 15 |
-| MPU6050 | VCC | 3V3 |
-| MPU6050 | GND | GND |
-| MPU6050 | SDA | GPIO 21 |
-| MPU6050 | SCL | GPIO 22 |
+## Try both classes in Wokwi
 
-The Wokwi ESP32 joins the virtual Wi-Fi network named Wokwi-GUEST.
+In `sketch.ino`, set:
+
+- `SIMULATED_ABNORMAL 0` for `normal_motion`.
+- `SIMULATED_ABNORMAL 1` for `abnormal_motion`.
+
+Save and restart the simulation after changing the value. The ESP32 then computes a prediction on-device and publishes `modelLabel` and `abnormalProbability`.
+
+## Retrain the model
+
+The training script uses only Python's standard library. It generates labeled synthetic 64-sample windows, trains logistic regression, reports holdout metrics, and rewrites `TinyMlModel.h`.
+
+From PowerShell at the repository root:
+
+```powershell
+py model/train_model.py
+```
+
+The generated data contains low-noise windows labelled normal and sinusoidal windows labelled abnormal. Holdout accuracy measures separation of these synthetic patterns only; it is not a measure of performance on real equipment.
 
 ## Run the dashboard
 
-Requirements: Python 3 and an internet connection. Keep the Wokwi simulation running while using the dashboard.
-
-From PowerShell at the repository root:
+Keep the Wokwi simulation running. From PowerShell at the repository root:
 
 ```powershell
 py -m pip install streamlit pandas "paho-mqtt>=2,<3"
 py -m streamlit run App/Dashboard.py
 ```
 
-The firmware and dashboard use the HiveMQ public broker at broker.hivemq.com:1883. The firmware publishes under neirouz/esp32-motor-condition-monitor/<generated-suffix>; the dashboard subscribes to the matching wildcard pattern.
+The firmware publishes to `broker.hivemq.com:1883` under `neirouz/esp32-motor-condition-monitor/<generated-suffix>`; the dashboard subscribes to that topic pattern.
 
-## Demonstration alert thresholds
+The HiveMQ public broker is shared and unauthenticated. Treat all messages as public and do not send credentials or sensitive data.
 
-- High temperature: 40 °C or above.
-- High acceleration magnitude: 12 m/s² or above.
+## Model inputs and output
 
-These are arbitrary demo thresholds, not calibrated motor limits. The magnitude combines X, Y, and Z acceleration and includes gravity. Use MPU6050 controls or attributes in Wokwi to vary the simulated acceleration.
+- Input: standard deviation of X, Y, and Z acceleration across a 64-sample window.
+- Sampling interval: 20 ms (nominally 50 Hz).
+- Output classes: `normal_motion` or `abnormal_motion`.
+- Decision threshold: abnormal probability >= 0.5.
 
-## Limitations
+## Limitations and next steps
 
-- The board and sensors are simulated; no real motor or sensor hardware is monitored.
-- Acceleration magnitude is not a substitute for windowed RMS vibration analysis.
-- The shared, unauthenticated HiveMQ broker is for learning only. Treat all messages as public; never publish credentials or sensitive data.
+- The training and injected Wokwi signals are synthetic; a high test score only shows that the model learned those synthetic patterns.
+- The simulated abnormal waveform is a software-injected sine wave, not a measured motor imbalance.
+- For genuine condition monitoring, collect labeled data from a physical accelerometer mounted on a motor, then retrain and evaluate on separate runs.
 - Dashboard history is held in memory and resets when the app restarts.
-
-## Next improvements
-
-1. Calculate windowed acceleration RMS and document the sampling method.
-2. Add automated integration checks for telemetry, alert thresholds, stale-device detection, and recovery.
-3. Validate with physical hardware if available, then add test evidence and a short demo video.
